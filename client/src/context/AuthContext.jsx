@@ -1,0 +1,97 @@
+import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import api from '../services/api';
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [roleProfile, setRoleProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const loadUser = useCallback(async () => {
+    const token = localStorage.getItem('foodbridge_token');
+    if (!token) {
+      setUser(null);
+      setRoleProfile(null);
+      setLoading(false);
+      return;
+    }
+    try {
+      const { data } = await api.get('/auth/me');
+      setUser(data.user);
+      setRoleProfile(data.roleProfile);
+    } catch {
+      localStorage.removeItem('foodbridge_token');
+      setUser(null);
+      setRoleProfile(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadUser();
+  }, [loadUser]);
+
+  const login = async (email, password) => {
+    const { data } = await api.post('/auth/login', { email, password });
+    localStorage.setItem('foodbridge_token', data.token);
+    setUser(data.user);
+    setRoleProfile(data.roleProfile);
+    return data;
+  };
+
+  const register = async (formData) => {
+    const { data } = await api.post('/auth/register', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    localStorage.setItem('foodbridge_token', data.token);
+    setUser(data.user);
+    setRoleProfile(data.roleProfile);
+    return data;
+  };
+
+  const logout = () => {
+    localStorage.removeItem('foodbridge_token');
+    setUser(null);
+    setRoleProfile(null);
+  };
+
+  const getDashboardRoute = (role = user?.role) => {
+    switch (role) {
+      case 'RESTAURANT':
+        return '/restaurant/dashboard';
+      case 'NGO':
+        return '/ngo/dashboard';
+      case 'VOLUNTEER':
+        return '/volunteer/dashboard';
+      case 'DISASTER_COORDINATOR':
+        return '/disaster-relief';
+      case 'ADMIN':
+        return '/admin';
+      default:
+        return '/';
+    }
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        roleProfile,
+        loading,
+        login,
+        register,
+        logout,
+        refreshUser: loadUser,
+        getDashboardRoute,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  return useContext(AuthContext);
+}
